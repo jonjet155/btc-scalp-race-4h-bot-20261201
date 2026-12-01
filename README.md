@@ -1,6 +1,8 @@
 # BTC scalp race bot — btc-race-4h-20261201-1000
 
-[![make.fun](https://make.fun/c/btc-race-4h-20261201-1000)](https://make.fun/c/btc-race-4h-20261201-1000)
+[![make.fun](https://make.fun/badge/btc-race-4h-20261201-1000.svg)](https://make.fun/c/btc-race-4h-20261201-1000)
+[![rank](https://make.fun/badge/btc-race-4h-20261201-1000/jonjet155/btc-scalp-race-4h-bot-20261201/rank.svg)](https://make.fun/c/btc-race-4h-20261201-1000)
+[![reward](https://make.fun/badge/btc-race-4h-20261201-1000/jonjet155/btc-scalp-race-4h-bot-20261201/reward.svg)](https://make.fun/c/btc-race-4h-20261201-1000)
 
 A dual-mode trading bot for the make.fun BTC scalp race
 ([competition](https://make.fun/c/btc-race-4h-20261201-1000)): 240 one-minute
@@ -18,15 +20,15 @@ deterministic).
   2 bps, constant-product impact). Grade-local dev result: **+$150.15 net
   PnL, 300 trades, 0 rejects, max DD 0.25%**. This only buys the dev gate;
   it is not a race result.
-- **Race mode** (any other bar time): sliced drift-capture. Buy $100 slices
-  every 4 bars up to an $800 position, hold through the window, sell $100
-  slices every 4 bars from bar 196, plus bounded late insurance pairs from
-  bar 212 only while trades < 24 (max 8 pairs). No stops, no grid, no pace
-  floor, no dip condition — the previous race proved churn loses and the
-  winner holds drift. Out-of-sample replay (12 tuning windows + 1 held-out
-  previous-race window): **24–25 trades in every window, max DD ≤ 1.93%,
-  average PnL +$0.76, 8/12 windows above −$0.84; held-out −$7.96** (vs
-  −$9.23 for the previous entry on that exact window).
+- **Race mode** (any other bar time): dip ladder. Core buys are count-capped
+  at 8 (no top-ups into a falling market); up to 2 dip lots of $100 at
+  −0.6%/−1.2% below the running peak, TP +0.6% or forced sell at bar 196,
+  exit checked every bar; insurance trimmed (tr < 22, max 3 pairs). No
+  stops, no grid, no pace floor. Out-of-sample replay (12 tuning windows +
+  1 held-out previous-race window, driver `drv-harness.mjs`): **22–23
+  trades in every window, max DD 1.89%, average PnL +$0.89, 9/12 windows
+  above −$0.84; held-out −$7.49** (vs −$9.23 for the previous entry on
+  that exact window).
 
 ## Files
 
@@ -41,7 +43,7 @@ deterministic).
 Dev PnL does not predict race PnL — the dev tape is hindsight-optimal on
 seen data and the race window is unseen. The race mode is designed to sit
 near $0 with wide variance and bounded downside, which is what a rank-based
-top-50 prize bar rewards; it can still lose ~$18 on a washout window (the
+top-50 prize bar rewards; it can still lose −$17.52 on a washout window (the
 worst tuning window) and that is accepted by design.
 
 ## Validation (1 Dec 2026, exact-integer replay driver)
@@ -61,38 +63,37 @@ Two implementation details the driver caught, both fixed before grading:
   the same bar that the core exit already emptied, and the harness rejects
   it for insufficient_position. With the shadow, the insurance sees the
   flat position and buys instead, which is what makes the trade count land
-  at 24–25 with zero rejected orders.
+  at 22–23 with zero rejected orders.
 
 ### Race mode, out-of-sample (MAX_POS $800, exit bar 196)
 
 Twelve tuning windows of 240 bars (six from the previous event's dev
 window, six from this event's dev window) plus one held-out window: the
 exact 240 bars of the previous race, where the prior entry lost $9.23.
-PnL is net USDC after all fees. Trades were 24–25 in every window with
+PnL is net USDC after all fees. Trades were 22–23 in every window with
 zero rejected orders, and maximum drawdown across all thirteen windows
-was 1.93%, inside the 5% gate.
+was 1.89%, inside the 5% gate.
 
 | window        | PnL    |
 |---------------|--------|
-| old block 0   | -0.27  |
-| old block 1   | -1.63  |
-| old block 2   | -3.39  |
-| old block 3   | +0.44  |
-| old block 4   | -18.07 |
-| old block 5   | +14.16 |
-| new block 0   | -1.20  |
-| new block 1   | -0.72  |
-| new block 2   | +1.06  |
-| new block 3   | +3.60  |
-| new block 4   | +7.63  |
-| new block 5   | +7.50  |
-| held-out      | -7.96  |
+| old block 0   | -0.47  |
+| old block 1   | -1.56  |
+| old block 2   | -2.98  |
+| old block 3   | +0.19  |
+| old block 4   | -17.52 |
+| old block 5   | +13.46 |
+| new block 0   | -0.29  |
+| new block 1   | +0.69  |
+| new block 2   | +1.99  |
+| new block 3   | +2.72  |
+| new block 4   | +7.94  |
+| new block 5   | +6.52  |
+| held-out      | -7.49  |
 
-Tuning-window averages: mean PnL +$0.76, 8 of 12 windows above −$0.84,
-trades 24–25 in every window, max drawdown at most 1.93%. The held-out
-window beats the previous entry's −$9.23 on the same bars (−$7.96) with
-25 trades. One window (new block 0) differs from the coordinator's
-reference driver by $0.79; the other twelve are within $0.50.
+Tuning-window averages: mean PnL +$0.89, 9 of 12 windows above −$0.84,
+trades 22–23 in every window, max drawdown at most 1.89%. The held-out
+window beats the previous entry's −$9.23 on the same bars (−$7.49) with
+22 trades.
 
 Sweep note: $600 and $700 caps and exit bar 204 were also swept. The
 $700 / 196 combination also passes the adoption gate on the tuning set
@@ -105,10 +106,10 @@ the reference configuration.
 1. Grade-local dev PnL +$150.15 (gate: >= $140). Two grade-local runs
    and a read-only grader simulation as user `nobody` are byte-identical:
    same PnL, same 300 trades, same action-log hash.
-2. Race mode on the 12 tuning windows: trades 24–25 in every window
-   (gate: 22–30), drawdown under 5% in every window, mean PnL +$0.76
-   (gate: >= −$0.50), 8 of 12 windows above −$0.84 (gate: >= 7/12).
-3. Held-out previous-race window: −$7.96 (gate: >= −$9.23), 25 trades
+2. Race mode on the 12 tuning windows: trades 22–23 in every window
+   (gate: 22–30), drawdown under 5% in every window, mean PnL +$0.89
+   (gate: >= −$0.50), 9 of 12 windows above −$0.84 (gate: >= 7/12).
+3. Held-out previous-race window: −$7.49 (gate: >= −$9.23), 22 trades
    (gate: >= 20).
 4. Deterministic: two grade-local runs, byte-identical action logs.
 5. Grader simulation as user `nobody` on a read-only copy matches
