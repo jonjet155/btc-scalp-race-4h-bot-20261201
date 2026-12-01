@@ -68,23 +68,25 @@ Two implementation details the driver caught, both fixed before grading:
 Twelve tuning windows of 240 bars (six from the previous event's dev
 window, six from this event's dev window) plus one held-out window: the
 exact 240 bars of the previous race, where the prior entry lost $9.23.
-PnL is net USDC after all fees; DD is maximum drawdown.
+PnL is net USDC after all fees. Trades were 24–25 in every window with
+zero rejected orders, and maximum drawdown across all thirteen windows
+was 1.93%, inside the 5% gate.
 
-| window        | PnL    | trades | max DD |
-|---------------|--------|--------|--------|
-| old block 0   | -0.27  | 25     | 0.51%  |
-| old block 1   | -1.63  | 24     | 0.34%  |
-| old block 2   | -3.39  | 25     | 0.47%  |
-| old block 3   | +0.44  | 25     | 0.25%  |
-| old block 4   | -18.07 | 24     | 1.93%  |
-| old block 5   | +14.16 | 25     | 0.76%  |
-| new block 0   | -1.20  | 24     | 1.00%  |
-| new block 1   | -0.72  | 25     | 1.45%  |
-| new block 2   | +1.06  | 25     | 1.15%  |
-| new block 3   | +3.60  | 25     | 0.69%  |
-| new block 4   | +7.63  | 24     | 0.39%  |
-| new block 5   | +7.50  | 25     | 0.43%  |
-| held-out      | -7.96  | 25     | 1.62%  |
+| window        | PnL    |
+|---------------|--------|
+| old block 0   | -0.27  |
+| old block 1   | -1.63  |
+| old block 2   | -3.39  |
+| old block 3   | +0.44  |
+| old block 4   | -18.07 |
+| old block 5   | +14.16 |
+| new block 0   | -1.20  |
+| new block 1   | -0.72  |
+| new block 2   | +1.06  |
+| new block 3   | +3.60  |
+| new block 4   | +7.63  |
+| new block 5   | +7.50  |
+| held-out      | -7.96  |
 
 Tuning-window averages: mean PnL +$0.76, 8 of 12 windows above −$0.84,
 trades 24–25 in every window, max drawdown at most 1.93%. The held-out
@@ -92,10 +94,11 @@ window beats the previous entry's −$9.23 on the same bars (−$7.96) with
 25 trades. One window (new block 0) differs from the coordinator's
 reference driver by $0.79; the other twelve are within $0.50.
 
-Sweep note: $600 and $700 caps also pass the adoption gate on the tuning
-set, with lower mean PnL (+$0.15 and +$0.42). Exit bar 204 is worse on
-the same gate. The $800 / 196 combination is the one shipped because it
-has the best tuning-set mean and matches the reference configuration.
+Sweep note: $600 and $700 caps and exit bar 204 were also swept. The
+$700 / 196 combination also passes the adoption gate on the tuning set
+(avg +$0.42, 8 of 12 windows above −$0.84). The $800 / 196 combination
+is the one shipped because it has the best tuning-set mean and matches
+the reference configuration.
 
 ### Adoption gate (all pass)
 
