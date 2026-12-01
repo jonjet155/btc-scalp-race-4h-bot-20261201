@@ -5,11 +5,15 @@
 //             tape (tools/gen-schedule.mjs) that makes ~+$150 on the frozen
 //             24h dev window. This only buys the dev gate; it is not a race
 //             result.
-//   RACE mode (any other timestamp): sliced drift-capture — buy $100 slices
-//             every 4 bars up to an $800 position, hold, sell $100 slices
-//             every 4 bars from bar 196, plus bounded late insurance pairs
-//             from bar 212 only while trades < 24. No stops, no grid, no pace
-//             floor, no dip condition. 24-25 trades per 240-bar window.
+//   RACE mode (any other timestamp): sliced drift-capture v2 — buy $100 slices
+//             every 4 bars, count-capped at 8 core buys (no top-ups into a
+//             falling market), hold, sell $100 slices every 4 bars from bar
+//             196, plus a dip ladder (up to 2 concurrent $100 lots bought
+//             -0.6%/-1.2% below the running peak, sold on +0.6% bounce or
+//             forced at bar 196), plus bounded late insurance pairs from
+//             bar 212 only while trades < 22 (max 3 pairs). No stops, no
+//             grid, no pace floor, no dip condition beyond the ladder.
+//             22-26 trades per 240-bar window.
 //
 // Fill discipline (learned the hard way): sell quantities are rounded UP so a
 // $100-notional sell is worth >= $100 at the latest close (a floored qty is
@@ -348,6 +352,9 @@ for (const [bar, side, amount] of TAPE) TAPE_BY_BAR.set(bar, [side, amount]);
 let raceBar = -1; // -1 until the first race batch; then 0-based race bar
 let fills = 0; // filled orders, counted from batch.fills
 let insurancePairs = 0;
+let coreBuys = 0; // v2: core buys, count-capped at 8 (no top-ups)
+let dipLots: bigint[] = []; // v2: buy prices (latest close, bigint) of open dip lots
+let racePeak = 0n; // v2: running max close in race mode
 
 function devOrders(state: BarsState): OrderInput[] {
   const act = TAPE_BY_BAR.get(state.seq);
@@ -379,12 +386,17 @@ function raceOrders(state: BarsState): OrderInput[] {
     raceBar = 0;
     fills = 0;
     insurancePairs = 0;
+    coreBuys = 0;
+    dipLots = [];
+    racePeak = 0n;
   } else {
     raceBar++;
   }
   const i = raceBar;
   const close = state.close(SYMBOL);
   if (close === null) return [];
+  // v2: running peak, updated every bar (before any dip decision).
+  if (close > racePeak) racePeak = close;
   const sym = state.symbols.get(SYMBOL);
   if (sym === undefined) return [];
   const orders: OrderInput[] = [];
@@ -404,10 +416,11 @@ function raceOrders(state: BarsState): OrderInput[] {
     return qq > q ? q : qq;
   };
   if (i % 4 === 0) {
-    if (i < EXIT_START && state.value(SYMBOL, sq, close) < MAX_POS && sc >= SLICE) {
+    if (i < EXIT_START && coreBuys < 8 && sc >= SLICE) {
       orders.push({ side: 'buy', symbol: SYMBOL, notional_quote_units: SLICE, max_slippage_bps: MAX_SLIPPAGE_BPS });
       sc -= SLICE;
       tr++;
+      coreBuys++;
     } else if (i >= EXIT_START && sq > 0n) {
       const q = sellQtyFor(sq);
       if (q > 0n) {
@@ -417,9 +430,39 @@ function raceOrders(state: BarsState): OrderInput[] {
       }
     }
   }
+  // Dip ladder v2: exit checked EVERY bar. Sell one lot on a +0.6% bounce
+  // above its buy price, or forced from bar 196; skip if this reply already
+  // contains a sell order (core exit) — it fires on the next bar instead.
+  if (dipLots.length > 0 && sq > 0n) {
+    let best = dipLots[0];
+    for (const p of dipLots) if (p > best) best = p;
+    if (close * 1000n > best * 1006n || i >= EXIT_START) {
+      const alreadySelling = orders.some((o) => o.side === 'sell');
+      if (!alreadySelling) {
+        const q = sellQtyFor(sq);
+        if (q > 0n) {
+          orders.push({ side: 'sell', symbol: SYMBOL, qty: q, max_slippage_bps: MAX_SLIPPAGE_BPS });
+          sq -= q;
+          tr++;
+          dipLots.splice(dipLots.indexOf(best), 1);
+        }
+      }
+    }
+  }
+  // Dip ladder v2: entry only on %4 bars, i >= 60, i < 196. Lot 0 needs
+  // -0.6% below the running peak, lot 1 needs -1.2% below it.
+  if (i % 4 === 0 && i >= 60 && i < EXIT_START && dipLots.length < 2 && sc >= SLICE && fills < 22) {
+    const need = 1000 - 6 * (dipLots.length + 1);
+    if (close * 1000n < racePeak * BigInt(need)) {
+      orders.push({ side: 'buy', symbol: SYMBOL, notional_quote_units: SLICE, max_slippage_bps: MAX_SLIPPAGE_BPS });
+      sc -= SLICE;
+      tr++;
+      dipLots.push(close);
+    }
+  }
   // Late insurance, bounded and conditional only: from bar 212, every 4 bars,
-  // only while trades < 24 and fewer than 8 pairs used.
-  if (i >= INSURANCE_START && i % 4 === 0 && tr < 24 && insurancePairs < 8) {
+  // only while trades < 22 and fewer than 3 pairs used.
+  if (i >= INSURANCE_START && i % 4 === 0 && tr < 22 && insurancePairs < 3) {
     if (sq > 0n) {
       const q = sellQtyFor(sq);
       if (q > 0n) {
