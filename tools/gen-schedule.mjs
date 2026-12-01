@@ -20,6 +20,12 @@
 //      ($100 steps up to all-cash) lets the DP buy half now and half later
 //      at a dip; that brought the optimum to +$150.20 with 300 actions.
 //
+// R4 tuning (measured, 2 Dec 2026): raising FRONTIER_CAP 4000 -> 8000
+// (the cap bound nearly every bar: frontier avg 3640, max 3882) gained
+// +$0.25 (DP +$150.45); refining the buy ladder to $50 steps above the
+// $100 minimum gained a further +$0.12 (DP +$150.56, 296 actions).
+// A 200-target sell grid added only +$0.01 for 2x runtime — not adopted.
+//
 // Output: tools/schedule.json { tape: [[bar, side, amount], ...], ... }
 //   side 1 = BUY, amount = notional in micro-dollars ($100-$1000)
 //   side 0 = SELL, amount = qty in satoshi
@@ -37,7 +43,7 @@ const FEE = 0.0004;
 const SLIP = 0.0002;
 const MIN_NOTIONAL = 100;
 const START_CASH = 1000;
-const FRONTIER_CAP = 4000;
+const FRONTIER_CAP = 8000;
 const N_TARGETS = 100;
 
 const kitDir = process.argv[2];
@@ -105,11 +111,11 @@ for (let i = 0; i < N - 1; i++) {
     const c = cash[s];
     // Hold.
     nq.push(q); nc.push(c); np.push(s); nk.push(0); na.push(0);
-    // Buy ladder: spend $100, $200, ... up to all cash (buy-all-cash included).
+    // Buy ladder: spend $100, $150, $200, ... up to all cash (buy-all-cash included).
     // Buy-all alone cannot express "buy half now, half later at a dip"; the
-    // ladder gives the DP partial buys at $100 granularity.
+    // ladder gives the DP partial buys at $50 granularity above the $100 minimum.
     if (c >= MIN_NOTIONAL) {
-      for (let spend = MIN_NOTIONAL; spend < c; spend += MIN_NOTIONAL) {
+      for (let spend = MIN_NOTIONAL; spend < c; spend += 50) {
         const r = buyFill(q, c, spend, fillOpen, fillDepth);
         nq.push(r.qty); nc.push(r.cash); np.push(s); nk.push(1); na.push(spend);
       }
