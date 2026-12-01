@@ -10,6 +10,16 @@
 // depth. Min notional $100 on buys; sells below $100 only when they empty
 // the position. The window ends with a flatten at the last close.
 //
+// Two bugs found while tuning this generator, both worth remembering:
+//   1. Frontier thinning must sample evenly by QTY VALUE, not by index.
+//      The Pareto frontier is dense at low qty and sparse at high qty, so
+//      index-based thinning truncated the high-qty tail (the hold states)
+//      layer after layer; the first run scored +$10.30, worse than
+//      buy-and-hold. Value-based thinning fixed it (+$132.25).
+//   2. Buy-all-cash alone cannot express partial buys. A buy ladder
+//      ($100 steps up to all-cash) lets the DP buy half now and half later
+//      at a dip; that brought the optimum to +$150.20 with 300 actions.
+//
 // Output: tools/schedule.json { tape: [[bar, side, amount], ...], ... }
 //   side 1 = BUY, amount = notional in micro-dollars ($100-$1000)
 //   side 0 = SELL, amount = qty in satoshi
